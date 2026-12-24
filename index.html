@@ -1,0 +1,1808 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>outlyner</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --fg: #2b2f36;
+    --muted: #8a94a6;
+    --line: #e5e8ee;
+    --sidebar-bg: #f8f9fb;
+    --accent: #3b82f6;
+    --accent-soft: #eff6ff;
+    --selected-bg: #e8f1ff;
+    --hover: #f1f4f8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  body.marquee-selecting {
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: crosshair;
+  }
+  header {
+    overflow-x: auto;
+    height: 50px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 14px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+    z-index: 20;
+  }
+  .breadcrumbs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 1;
+    min-width: 120px;
+    font-size: 13px;
+    color: var(--muted);
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  .breadcrumbs button {
+    border: none;
+    background: none;
+    color: var(--fg);
+    font-size: 13px;
+    cursor: pointer;
+    padding: 3px 6px;
+    border-radius: 4px;
+  }
+  .breadcrumbs button:hover { background: var(--hover); color: var(--accent); }
+  .breadcrumbs button.current { font-weight: 600; color: var(--fg); }
+  .tools {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .selection-badge {
+    font-size: 12px;
+    color: var(--accent);
+    background: var(--accent-soft);
+    border: 1px solid #bfdbfe;
+    border-radius: 999px;
+    padding: 2px 8px;
+    white-space: nowrap;
+  }
+  .tools input[type="search"] {
+    padding: 5px 10px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    font-size: 13px;
+    width: 150px;
+    outline: none;
+  }
+  .tools input[type="search"]:focus { border-color: var(--accent); }
+  .tools button {
+    padding: 5px 9px;
+    border: 1px solid var(--line);
+    background: #fff;
+    border-radius: 6px;
+    font-size: 12px;
+    cursor: pointer;
+    color: var(--fg);
+    white-space: nowrap;
+  }
+  .tools button:hover:not(:disabled) { background: var(--hover); }
+  .tools button:disabled { opacity: 0.45; cursor: default; }
+
+  .workspace {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+    position: relative;
+  }
+
+  /* 左側：階層サイドバー */
+  aside.sidebar {
+    width: 260px;
+    flex-shrink: 0;
+    background: var(--sidebar-bg);
+    border-right: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  aside.sidebar.collapsed {
+    display: none;
+  }
+  .sidebar-header {
+    padding: 10px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .sidebar-tree {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 6px;
+    font-size: 13px;
+  }
+  .tree-item {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px 6px;
+    border-radius: 5px;
+    cursor: pointer;
+    color: var(--fg);
+    user-select: none;
+  }
+  .tree-item:hover { background: var(--hover); }
+  .tree-item.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .tree-toggle {
+    width: 16px;
+    height: 18px;
+    border: none;
+    background: none;
+    color: var(--muted);
+    font-size: 10px;
+    padding: 0;
+    cursor: pointer;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .tree-toggle.empty { visibility: hidden; }
+  .tree-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0.55;
+    margin: 0 5px 0 2px;
+    flex-shrink: 0;
+  }
+  .tree-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+  }
+  .tree-children {
+    margin-left: 14px;
+    border-left: 1px solid #e2e6ed;
+    padding-left: 4px;
+  }
+
+  .sidebar-resizer {
+    width: 7px;
+    margin: 0 -3px 0 -4px;
+    flex-shrink: 0;
+    cursor: col-resize;
+    touch-action: none;
+    z-index: 31;
+  }
+  .sidebar-resizer:hover, .sidebar-resizer.active { background: var(--accent); opacity: 0.5; }
+  aside.sidebar.collapsed + .sidebar-resizer { display: none; }
+
+  /* メイン領域 */
+  main {
+    flex: 1;
+    overflow-y: auto;
+    padding: 28px 24px 100px;
+    position: relative;
+  }
+  .main-inner {
+    max-width: 780px;
+    margin: 0 auto;
+  }
+  .focus-title {
+    font-size: 26px;
+    font-weight: 700;
+    margin: 0 0 18px 26px;
+    outline: none;
+    border-radius: 4px;
+  }
+  .node-wrap {
+    position: relative;
+  }
+  .node-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 2px 4px;
+    border-radius: 4px;
+    position: relative;
+  }
+  .node-row:hover { background: #fafbfc; }
+  .node-row.selected {
+    background: var(--selected-bg);
+    box-shadow: inset 2px 0 0 var(--accent);
+  }
+  .node-row.drop-inside {
+    background: var(--accent-soft);
+    outline: 1.5px solid var(--accent);
+  }
+  .node-row.drop-before::before,
+  .node-row.drop-after::after {
+    content: "";
+    position: absolute;
+    left: 24px;
+    right: 4px;
+    height: 2px;
+    background: var(--accent);
+    border-radius: 2px;
+    pointer-events: none;
+  }
+  .node-row.drop-before::before { top: -1px; }
+  .node-row.drop-after::after { bottom: -1px; }
+  .node-row.dragging {
+    opacity: 0.45;
+  }
+
+  .toggle {
+    width: 18px;
+    height: 24px;
+    border: none;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 11px;
+    padding: 0;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+  }
+  .toggle:hover { color: var(--fg); }
+  .toggle.empty { visibility: hidden; pointer-events: none; }
+  .bullet {
+    width: 18px;
+    height: 24px;
+    border: none;
+    background: none;
+    cursor: grab;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    padding: 0;
+  }
+  .bullet:active { cursor: grabbing; }
+  .bullet::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #555e6d;
+    transition: transform 0.12s, background 0.12s;
+  }
+  .bullet.has-children::before {
+    box-shadow: 0 0 0 3px #e6ebf2;
+  }
+  .bullet:hover::before,
+  .node-row.selected .bullet::before {
+    background: var(--accent);
+    transform: scale(1.25);
+  }
+  .node-input {
+    flex: 1;
+    border: none;
+    outline: none;
+    background: transparent;
+    font: inherit;
+    color: inherit;
+    padding: 1px 4px;
+    min-height: 24px;
+    word-break: break-word;
+    white-space: pre-wrap;
+  }
+  .node-input:empty::before {
+    content: attr(data-placeholder);
+    color: #c2c8d4;
+  }
+  .children {
+    margin-left: 24px;
+    border-left: 1px solid var(--line);
+    padding-left: 6px;
+  }
+  .hint {
+    margin-top: 32px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .hint kbd {
+    background: var(--hover);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    padding: 1px 5px;
+    font-family: inherit;
+    font-size: 11px;
+  }
+  .selection-box {
+    position: fixed;
+    border: 1px solid var(--accent);
+    background: rgba(59, 130, 246, 0.16);
+    border-radius: 3px;
+    pointer-events: none;
+    z-index: 40;
+    display: none;
+  }
+  .toast {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    background: #1f2937;
+    color: #fff;
+    font-size: 12px;
+    padding: 8px 12px;
+    border-radius: 6px;
+    z-index: 50;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease;
+  }
+  .toast.show { opacity: 1; }
+  .hidden { display: none; }
+
+  @media (max-width: 760px) {
+    aside.sidebar {
+      position: fixed;
+      top: 50px;
+      bottom: 0;
+      left: 0;
+      z-index: 30;
+      box-shadow: 4px 0 18px rgba(0, 0, 0, 0.08);
+    }
+    .tools input[type="search"] { width: 100px; }
+    .sidebar-resizer { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <button id="toggleSidebarBtn" title="階層サイドバーの表示/非表示" style="padding:5px 9px;border:1px solid var(--line);background:#fff;border-radius:6px;font-size:12px;cursor:pointer;">階層</button>
+  <nav class="breadcrumbs" id="breadcrumbs"><button class="current">Home</button></nav>
+  <div class="tools">
+    <span id="selectionBadge" class="selection-badge hidden">0件選択</span>
+    <button id="clearSelectionBtn" class="hidden" title="選択解除 (Esc)">選択解除</button>
+    <button id="undoBtn" title="元に戻す (Ctrl+Z)">Undo</button>
+    <button id="redoBtn" title="やり直す (Ctrl+Y)" disabled="">Redo</button>
+    <input type="search" id="search" placeholder="検索...">
+    <button id="exportBtn" title="完全バックアップ">JSON保存</button>
+    <button id="opmlBtn" title="OPMLファイルとして保存">OPML保存</button>
+    <button id="opmlCopyBtn" title="WorkFlowyへの貼り付け用">OPMLコピー</button>
+    <button id="logoutBtn" class="hidden">ログアウト</button>
+    <button id="importBtn" title="JSON（全体を置換）/ OPML（現在の場所に追加）">読み込み</button>
+    <input type="file" id="importFile" accept=".json,.opml,.xml" class="hidden">
+  </div>
+</header>
+
+<div class="workspace">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <span>outlyner 階層</span>
+      <button id="homeBtn" style="border:none;background:none;color:var(--accent);font-size:12px;cursor:pointer;padding:0;">Home</button>
+    </div>
+    <div class="sidebar-tree" id="sidebarTree"></div>
+  </aside>
+
+  <div class="sidebar-resizer" id="sidebarResizer" title="ドラッグで幅を調整（ダブルクリックで元に戻す）"></div>
+
+  <main id="mainArea">
+    <div class="main-inner">
+      <div id="focusTitle" class="focus-title" contenteditable="true" spellcheck="false">Home</div>
+      <div id="tree"></div>
+      <div class="hint">
+        <kbd>Enter</kbd> 追加 /
+        <kbd>Shift+Enter</kbd> 改行 /
+        <kbd>Tab</kbd> インデント /
+        <kbd>Shift+Tab</kbd> アウトデント /
+        <kbd>Backspace</kbd> 空行削除（複数選択時は一括削除） /
+        <kbd>ドラッグ(余白)</kbd> 範囲選択 /
+        <kbd>Ctrl/Cmd+クリック</kbd> 複数選択 /
+        <kbd>Shift+クリック</kbd> 範囲選択 /
+        <kbd>Esc</kbd> 選択解除 /
+        <kbd>Ctrl+Z</kbd> Undo /
+        <kbd>Ctrl+Y</kbd> Redo /
+        ● ドラッグで一括移動・クリックでズーム
+      </div>
+    </div>
+  </main>
+</div>
+
+<div id="selectionBox" class="selection-box"></div>
+<div id="toast" class="toast" aria-live="polite"></div>
+
+<script>
+(() => {
+  const STORAGE_KEY = "simple_outliner_v2";
+  const MAX_HISTORY = 100;
+
+  const defaultData = () => ({
+    rootId: "root",
+    focusId: "root",
+    nodes: { root: { id: "root", text: "Home", collapsed: false, children: [] } }
+  });
+
+  // 手を加えていない旧サンプルが保存されていれば空にする
+  function isUntouchedSample(data) {
+    const sample = {
+      n1: "プロジェクト", n1_1: "要件を整理する", n1_2: "ドラッグ＆ドロップを試す",
+      n2: "メモ", n2_1: "Ctrl+Z でUndoできます"
+    };
+    const links = { root: "n1,n2", n1: "n1_1,n1_2", n1_1: "", n1_2: "", n2: "n2_1", n2_1: "" };
+    return Object.keys(data.nodes).length === 6 &&
+      Object.entries(links).every(([id, c]) => data.nodes[id] && data.nodes[id].children.join() === c) &&
+      Object.entries(sample).every(([id, t]) => data.nodes[id].text === t);
+  }
+
+  let state = loadState();
+  let query = "";
+  let undoStack = [];
+  let redoStack = [];
+  let draggingIds = [];
+  let selectedIds = new Set();
+  let selectionAnchorId = null;
+  let lastInputSnapshotTime = 0;
+  let toastTimer = null;
+  let suppressNextClick = false;
+
+  let marquee = {
+    active: false,
+    pending: false,
+    startX: 0,
+    startY: 0,
+    additive: false,
+    baseSelection: new Set()
+  };
+
+  const els = {
+    toggleSidebarBtn: document.getElementById("toggleSidebarBtn"),
+    sidebar: document.getElementById("sidebar"),
+    sidebarTree: document.getElementById("sidebarTree"),
+    homeBtn: document.getElementById("homeBtn"),
+    breadcrumbs: document.getElementById("breadcrumbs"),
+    selectionBadge: document.getElementById("selectionBadge"),
+    clearSelectionBtn: document.getElementById("clearSelectionBtn"),
+    mainArea: document.getElementById("mainArea"),
+    focusTitle: document.getElementById("focusTitle"),
+    tree: document.getElementById("tree"),
+    search: document.getElementById("search"),
+    undoBtn: document.getElementById("undoBtn"),
+    redoBtn: document.getElementById("redoBtn"),
+    exportBtn: document.getElementById("exportBtn"),
+    importBtn: document.getElementById("importBtn"),
+    importFile: document.getElementById("importFile"),
+    selectionBox: document.getElementById("selectionBox"),
+    toast: document.getElementById("toast")
+  };
+
+  function showToast(msg) {
+    els.toast.textContent = msg;
+    els.toast.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => els.toast.classList.remove("show"), 2200);
+  }
+
+  function cloneState(obj) {
+    return JSON.parse(JSON.stringify(obj));
+  }
+
+  function uid() {
+    return "n_" + Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.nodes && parsed.nodes[parsed.rootId]) {
+          if (isUntouchedSample(parsed)) return defaultData();
+          if (!parsed.nodes[parsed.focusId]) parsed.focusId = parsed.rootId;
+          return parsed;
+        }
+      }
+    } catch (_) {}
+    return defaultData();
+  }
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (_) {}
+    window.outlynerSync?.changed();
+  }
+
+  function pushHistory(snapshot) {
+    undoStack.push(cloneState(snapshot));
+    if (undoStack.length > MAX_HISTORY) undoStack.shift();
+    redoStack = [];
+    lastInputSnapshotTime = 0;
+    updateHistoryButtons();
+  }
+
+  function updateHistoryButtons() {
+    els.undoBtn.disabled = undoStack.length === 0;
+    els.redoBtn.disabled = redoStack.length === 0;
+  }
+
+  function updateSelectionUI() {
+    const count = selectedIds.size;
+    els.selectionBadge.textContent = `${count}件選択`;
+    els.selectionBadge.classList.toggle("hidden", count === 0);
+    els.clearSelectionBtn.classList.toggle("hidden", count === 0);
+  }
+
+  function syncRowSelectionClasses() {
+    els.tree.querySelectorAll(".node-row[data-row-id]").forEach(row => {
+      const id = row.dataset.rowId;
+      row.classList.toggle("selected", selectedIds.has(id));
+    });
+    updateSelectionUI();
+  }
+
+  function clearSelection() {
+    selectedIds.clear();
+    selectionAnchorId = null;
+    syncRowSelectionClasses();
+  }
+
+  function pruneSelection() {
+    for (const id of Array.from(selectedIds)) {
+      if (!state.nodes[id]) selectedIds.delete(id);
+    }
+    if (selectionAnchorId && !state.nodes[selectionAnchorId]) {
+      selectionAnchorId = null;
+    }
+    updateSelectionUI();
+  }
+
+  function undo() {
+    if (undoStack.length === 0) return;
+    lastInputSnapshotTime = 0;
+    redoStack.push(cloneState(state));
+    state = undoStack.pop();
+    if (!state.nodes[state.focusId]) state.focusId = state.rootId;
+    pruneSelection();
+    saveState();
+    updateHistoryButtons();
+    render();
+  }
+
+  function redo() {
+    if (redoStack.length === 0) return;
+    lastInputSnapshotTime = 0;
+    undoStack.push(cloneState(state));
+    state = redoStack.pop();
+    if (!state.nodes[state.focusId]) state.focusId = state.rootId;
+    pruneSelection();
+    saveState();
+    updateHistoryButtons();
+    render();
+  }
+
+  function findParent(targetId) {
+    for (const node of Object.values(state.nodes)) {
+      const idx = node.children.indexOf(targetId);
+      if (idx !== -1) return { parent: node, index: idx };
+    }
+    return null;
+  }
+
+  function isDescendant(ancestorId, candidateId) {
+    const node = state.nodes[ancestorId];
+    if (!node) return false;
+    for (const cid of node.children) {
+      if (cid === candidateId || isDescendant(cid, candidateId)) return true;
+    }
+    return false;
+  }
+
+  function getPathTo(targetId) {
+    const path = [];
+    let cur = targetId;
+    const guard = new Set();
+    while (cur && !guard.has(cur)) {
+      guard.add(cur);
+      path.unshift(cur);
+      if (cur === state.rootId) break;
+      const p = findParent(cur);
+      cur = p ? p.parent.id : null;
+    }
+    return path;
+  }
+
+  function matchesSubtree(nodeId, q) {
+    const node = state.nodes[nodeId];
+    if (!node) return false;
+    if (node.text.toLowerCase().includes(q)) return true;
+    return node.children.some(cid => matchesSubtree(cid, q));
+  }
+
+  function placeCaret(el, atEnd = true) {
+    el.focus();
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    range.collapse(!atEnd);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+
+  function focusNode(id, atEnd = true) {
+    const target = els.tree.querySelector(`[data-node-id="${id}"]`);
+    if (target) placeCaret(target, atEnd);
+  }
+
+  function getVisibleNodeIds() {
+    return Array.from(els.tree.querySelectorAll(".node-input")).map(el => el.dataset.nodeId);
+  }
+
+  function readText(el) {
+    return el.innerText.replace(/\n$/, "");
+  }
+
+  // items: [{depth, text}] を parent の index 位置から追加
+  function insertItems(items, parent, index) {
+    const stack = [];
+    let first = null;
+    for (const item of items) {
+      const id = uid();
+      state.nodes[id] = { id, text: item.text, collapsed: false, children: [] };
+      while (stack.length && stack[stack.length - 1].depth >= item.depth) stack.pop();
+      if (stack.length) state.nodes[stack[stack.length - 1].id].children.push(id);
+      else parent.children.splice(index++, 0, id);
+      stack.push({ depth: item.depth, id });
+      first = first || id;
+    }
+    return first;
+  }
+
+  function pasteText(e, id, input) {
+    e.preventDefault();
+    const text = e.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+    if (!text.includes("\n")) {
+      document.execCommand("insertText", false, text);
+      return;
+    }
+    const info = findParent(id);
+    if (!info) return;
+    const items = text.split("\n").filter(line => line.trim()).map(line => ({
+      depth: line.match(/^\s*/)[0].replace(/\t/g, "    ").length,
+      text: line.trim()
+    }));
+    if (!items.length) return;
+    pushHistory(state);
+    const node = state.nodes[id];
+    const empty = !node.text && !node.children.length;
+    const first = insertItems(items, info.parent, info.index + 1);
+    if (empty) {
+      info.parent.children.splice(info.index, 1);
+      delete state.nodes[id];
+    }
+    saveState();
+    render();
+    focusNode(first);
+  }
+
+  function toOpml() {
+    const esc = v => v.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "")
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/\n/g, "&#10;");
+    const walk = (id, pad) => {
+      const n = state.nodes[id];
+      if (!n) return "";
+      const open = `${pad}<outline text="${esc(n.text)}"`;
+      if (!n.children.length) return open + " />\n";
+      return open + ">\n" + n.children.map(c => walk(c, pad + "  ")).join("") + pad + "</outline>\n";
+    };
+    const root = state.nodes[state.rootId];
+    return '<?xml version="1.0" encoding="UTF-8"?>\n<opml version="2.0">\n<head><title>' + esc(root.text) +
+      "</title></head>\n<body>\n" + root.children.map(c => walk(c, "  ")).join("") + "</body>\n</opml>\n";
+  }
+
+  function importOpml(raw) {
+    const doc = new DOMParser().parseFromString(raw, "application/xml");
+    const body = doc.querySelector("opml > body");
+    if (!body || doc.querySelector("parsererror")) {
+      alert("OPMLの形式が正しくありません。");
+      return;
+    }
+    const items = [];
+    const walk = (el, depth) => {
+      for (const child of el.children) {
+        if (child.tagName !== "outline") continue;
+        const note = child.getAttribute("_note");
+        items.push({ depth, text: (child.getAttribute("text") || "") + (note ? "\n" + note : "") });
+        walk(child, depth + 1);
+      }
+    };
+    walk(body, 0);
+    if (!items.length) {
+      alert("読み込める項目がありません。");
+      return;
+    }
+    pushHistory(state);
+    const parent = state.nodes[state.focusId];
+    insertItems(items, parent, parent.children.length);
+    clearSelection();
+    saveState();
+    render();
+    showToast(`${items.length}件を追加しました`);
+  }
+
+  function deleteSubtree(nodeId) {
+    const node = state.nodes[nodeId];
+    if (!node) return;
+    node.children.forEach(deleteSubtree);
+    delete state.nodes[nodeId];
+  }
+
+  function deleteSelectedNodes() {
+    const targets = normalizeSelectionForMove(Array.from(selectedIds));
+    if (!targets.length) return false;
+
+    const visible = getVisibleNodeIds();
+    const firstPos = Math.min(...targets.map(id => visible.indexOf(id)).filter(i => i !== -1));
+    let fallbackId = null;
+    for (let i = firstPos - 1; i >= 0; i--) {
+      if (!selectedIds.has(visible[i])) {
+        fallbackId = visible[i];
+        break;
+      }
+    }
+
+    const snapshot = cloneState(state);
+    let deletedAny = false;
+
+    for (const id of targets) {
+      const info = findParent(id);
+      if (!info) continue;
+      info.parent.children.splice(info.index, 1);
+      deleteSubtree(id);
+      deletedAny = true;
+    }
+
+    if (!deletedAny) return false;
+
+    pushHistory(snapshot);
+    clearSelection();
+    saveState();
+    render();
+    if (fallbackId && state.nodes[fallbackId]) {
+      focusNode(fallbackId, true);
+    }
+    showToast(`${targets.length}件を削除しました`);
+    return true;
+  }
+
+  function ensureFocusHasChild() {
+    const focusNodeObj = state.nodes[state.focusId];
+    if (focusNodeObj.children.length === 0) {
+      const newId = uid();
+      state.nodes[newId] = { id: newId, text: "", collapsed: false, children: [] };
+      focusNodeObj.children.push(newId);
+      saveState();
+    }
+  }
+
+  function clearDropIndicators() {
+    els.tree.querySelectorAll(".drop-before, .drop-after, .drop-inside").forEach(el => {
+      el.classList.remove("drop-before", "drop-after", "drop-inside");
+    });
+  }
+
+  function normalizeSelectionForMove(sourceIds) {
+    const visible = getVisibleNodeIds();
+    const unique = Array.from(new Set(sourceIds)).filter(id => state.nodes[id] && id !== state.rootId);
+    const topLevel = unique.filter(id => !unique.some(other => other !== id && isDescendant(other, id)));
+    topLevel.sort((a, b) => {
+      const ia = visible.indexOf(a);
+      const ib = visible.indexOf(b);
+      if (ia === -1 && ib === -1) return 0;
+      if (ia === -1) return 1;
+      if (ib === -1) return -1;
+      return ia - ib;
+    });
+    return topLevel;
+  }
+
+  function canDropNodes(sourceIds, targetId) {
+    if (!sourceIds.length || !targetId) return false;
+    return !sourceIds.some(sid => sid === targetId || isDescendant(sid, targetId));
+  }
+
+  function moveNodes(rawSourceIds, targetId, position) {
+    const sourceIds = normalizeSelectionForMove(rawSourceIds);
+    if (!canDropNodes(sourceIds, targetId)) return;
+
+    const snapshot = cloneState(state);
+    pushHistory(snapshot);
+
+    const removed = [];
+    for (const sid of sourceIds) {
+      const info = findParent(sid);
+      if (!info) continue;
+      info.parent.children.splice(info.index, 1);
+      removed.push(sid);
+    }
+    if (!removed.length) {
+      undoStack.pop();
+      updateHistoryButtons();
+      return;
+    }
+
+    if (position === "inside") {
+      const targetNode = state.nodes[targetId];
+      if (!targetNode) {
+        state = snapshot;
+        undoStack.pop();
+        updateHistoryButtons();
+        return;
+      }
+      targetNode.children.push(...removed);
+      targetNode.collapsed = false;
+    } else {
+      const tgtInfo = findParent(targetId);
+      if (!tgtInfo) {
+        state = snapshot;
+        undoStack.pop();
+        updateHistoryButtons();
+        return;
+      }
+      const insertIdx = position === "before" ? tgtInfo.index : tgtInfo.index + 1;
+      tgtInfo.parent.children.splice(insertIdx, 0, ...removed);
+    }
+
+    saveState();
+    render();
+    focusNode(removed[0], true);
+  }
+
+  function indentNodes(rawIds) {
+    const ids = normalizeSelectionForMove(rawIds);
+    if (!ids.length) return false;
+    const snapshot = cloneState(state);
+    let moved = false;
+
+    for (const id of ids) {
+      const info = findParent(id);
+      if (!info || info.index === 0) continue;
+      const prevSiblingId = info.parent.children[info.index - 1];
+      if (ids.includes(prevSiblingId)) {
+        const prevInfo = findParent(prevSiblingId);
+        if (!prevInfo || prevInfo.index === 0) continue;
+        const targetParentId = prevInfo.parent.children[prevInfo.index - 1];
+        const targetParent = state.nodes[targetParentId];
+        info.parent.children.splice(info.index, 1);
+        targetParent.children.push(id);
+        targetParent.collapsed = false;
+        moved = true;
+        continue;
+      }
+      const prevSibling = state.nodes[prevSiblingId];
+      info.parent.children.splice(info.index, 1);
+      prevSibling.children.push(id);
+      prevSibling.collapsed = false;
+      moved = true;
+    }
+
+    if (!moved) return false;
+    pushHistory(snapshot);
+    saveState();
+    render();
+    focusNode(ids[0], true);
+    return true;
+  }
+
+  function outdentNodes(rawIds) {
+    const ids = normalizeSelectionForMove(rawIds);
+    if (!ids.length) return false;
+    const snapshot = cloneState(state);
+    let moved = false;
+
+    for (let i = ids.length - 1; i >= 0; i--) {
+      const id = ids[i];
+      const info = findParent(id);
+      if (!info || info.parent.id === state.focusId || info.parent.id === state.rootId) continue;
+      const grandInfo = findParent(info.parent.id);
+      if (!grandInfo) continue;
+      info.parent.children.splice(info.index, 1);
+      grandInfo.parent.children.splice(grandInfo.index + 1, 0, id);
+      moved = true;
+    }
+
+    if (!moved) return false;
+    pushHistory(snapshot);
+    saveState();
+    render();
+    focusNode(ids[0], true);
+    return true;
+  }
+
+  function handleNodeSelectionClick(e, id) {
+    const visible = getVisibleNodeIds();
+    const isToggleMulti = e.metaKey || e.ctrlKey;
+    const isRange = e.shiftKey;
+
+    if (isRange && selectionAnchorId) {
+      const a = visible.indexOf(selectionAnchorId);
+      const b = visible.indexOf(id);
+      if (a !== -1 && b !== -1) {
+        if (!isToggleMulti) selectedIds.clear();
+        const [start, end] = a < b ? [a, b] : [b, a];
+        for (let i = start; i <= end; i++) {
+          selectedIds.add(visible[i]);
+        }
+        updateSelectionUI();
+        render();
+        return true;
+      }
+    }
+
+    if (isToggleMulti) {
+      if (selectedIds.has(id)) {
+        selectedIds.delete(id);
+      } else {
+        selectedIds.add(id);
+        selectionAnchorId = id;
+      }
+      updateSelectionUI();
+      render();
+      return true;
+    }
+
+    return false;
+  }
+
+  function rectsIntersect(a, b) {
+    return !(
+      a.right < b.left ||
+      a.left > b.right ||
+      a.bottom < b.top ||
+      a.top > b.bottom
+    );
+  }
+
+  function updateMarqueeSelection(clientX, clientY) {
+    const left = Math.min(marquee.startX, clientX);
+    // 起点はスクロールした分だけ一緒に動かす
+    const startY = marquee.startY - (els.mainArea.scrollTop - marquee.startScroll);
+    const top = Math.min(startY, clientY);
+    const width = Math.abs(clientX - marquee.startX);
+    const height = Math.abs(clientY - startY);
+
+    els.selectionBox.style.left = `${left}px`;
+    const area = els.mainArea.getBoundingClientRect();
+    const shownTop = Math.max(top, area.top);
+    els.selectionBox.style.top = `${shownTop}px`;
+    els.selectionBox.style.width = `${width}px`;
+    els.selectionBox.style.height = `${Math.max(0, Math.min(top + height, area.bottom) - shownTop)}px`;
+    els.selectionBox.style.display = "block";
+
+    const boxRect = { left, top, right: left + width, bottom: top + height };
+    const nextSelected = marquee.additive ? new Set(marquee.baseSelection) : new Set();
+
+    let firstMatchedId = null;
+    els.tree.querySelectorAll(".node-row[data-row-id]").forEach(row => {
+      const rowRect = row.getBoundingClientRect();
+      if (rectsIntersect(boxRect, rowRect)) {
+        const id = row.dataset.rowId;
+        nextSelected.add(id);
+        if (!firstMatchedId) firstMatchedId = id;
+      }
+    });
+
+    selectedIds = nextSelected;
+    if (firstMatchedId) selectionAnchorId = firstMatchedId;
+    syncRowSelectionClasses();
+  }
+
+  function renderBreadcrumbs() {
+    els.breadcrumbs.innerHTML = "";
+    const path = getPathTo(state.focusId);
+    path.forEach((id, idx) => {
+      if (idx > 0) {
+        const sep = document.createElement("span");
+        sep.textContent = ">";
+        els.breadcrumbs.appendChild(sep);
+      }
+      const btn = document.createElement("button");
+      btn.textContent = state.nodes[id].text || "(無題)";
+      if (idx === path.length - 1) btn.classList.add("current");
+      btn.onclick = () => {
+        state.focusId = id;
+        saveState();
+        render();
+      };
+      els.breadcrumbs.appendChild(btn);
+    });
+  }
+
+  function renderSidebarNode(id) {
+    const node = state.nodes[id];
+    if (!node) return null;
+
+    const wrap = document.createElement("div");
+    const item = document.createElement("div");
+    item.className = "tree-item" + (state.focusId === id ? " active" : "");
+
+    const hasChildren = node.children.length > 0;
+    const toggle = document.createElement("button");
+    toggle.className = "tree-toggle" + (hasChildren ? "" : " empty");
+    toggle.textContent = node.sidebarCollapsed ? "▸" : "▾";
+    toggle.onclick = (e) => {
+      e.stopPropagation();
+      pushHistory(state);
+      node.sidebarCollapsed = !node.sidebarCollapsed;
+      saveState();
+      render();
+    };
+
+    const dot = document.createElement("span");
+    dot.className = "tree-dot";
+
+    const label = document.createElement("span");
+    label.className = "tree-label";
+    label.textContent = node.text || "(無題)";
+
+    item.onclick = () => {
+      state.focusId = id;
+      saveState();
+      render();
+      if (window.innerWidth <= 760) {
+        els.sidebar.classList.add("collapsed");
+      }
+    };
+
+    item.append(toggle, dot, label);
+    wrap.appendChild(item);
+
+    if (hasChildren && !node.sidebarCollapsed) {
+      const childWrap = document.createElement("div");
+      childWrap.className = "tree-children";
+      node.children.forEach(cid => {
+        const childEl = renderSidebarNode(cid);
+        if (childEl) childWrap.appendChild(childEl);
+      });
+      wrap.appendChild(childWrap);
+    }
+
+    return wrap;
+  }
+
+  function renderSidebar() {
+    els.sidebarTree.innerHTML = "";
+    const root = state.nodes[state.rootId];
+    if (!root) return;
+    const rootItem = renderSidebarNode(state.rootId);
+    if (rootItem) els.sidebarTree.appendChild(rootItem);
+  }
+
+  function renderNode(id) {
+    const node = state.nodes[id];
+    if (!node) return null;
+    if (query && !matchesSubtree(id, query)) return null;
+
+    const wrapper = document.createElement("div");
+    wrapper.className = "node-wrap";
+
+    const row = document.createElement("div");
+    row.className = "node-row" + (selectedIds.has(id) ? " selected" : "");
+    row.dataset.rowId = id;
+
+    row.addEventListener("click", (e) => {
+      if (suppressNextClick) return;
+      if (e.target.closest(".toggle") || e.target.closest(".bullet") || e.target.closest(".node-input")) return;
+      handleNodeSelectionClick(e, id);
+    });
+
+    const hasChildren = node.children.length > 0;
+    const toggle = document.createElement("button");
+    toggle.className = "toggle" + (hasChildren ? "" : " empty");
+    toggle.textContent = node.collapsed && !query ? "▸" : "▾";
+    toggle.onclick = (e) => {
+      if (handleNodeSelectionClick(e, id)) return;
+      pushHistory(state);
+      node.collapsed = !node.collapsed;
+      saveState();
+      render();
+    };
+
+    const bullet = document.createElement("button");
+    bullet.className = "bullet" + (hasChildren ? " has-children" : "");
+    bullet.title = "クリックでズーム / Ctrl+クリックで複数選択 / ドラッグで移動";
+    bullet.draggable = true;
+    bullet.onclick = (e) => {
+      if (handleNodeSelectionClick(e, id)) return;
+      selectionAnchorId = id;
+      state.focusId = id;
+      saveState();
+      render();
+    };
+
+    bullet.addEventListener("dragstart", (e) => {
+      if (selectedIds.has(id) && selectedIds.size > 1) {
+        draggingIds = normalizeSelectionForMove(Array.from(selectedIds));
+      } else {
+        draggingIds = [id];
+      }
+      draggingIds.forEach(did => {
+        const r = els.tree.querySelector(`[data-row-id="${did}"]`);
+        if (r) r.classList.add("dragging");
+      });
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", JSON.stringify(draggingIds));
+    });
+
+    bullet.addEventListener("dragend", () => {
+      draggingIds = [];
+      els.tree.querySelectorAll(".node-row.dragging").forEach(r => r.classList.remove("dragging"));
+      clearDropIndicators();
+    });
+
+    row.addEventListener("dragover", (e) => {
+      if (!canDropNodes(draggingIds, id)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      clearDropIndicators();
+
+      const rect = row.getBoundingClientRect();
+      const ratio = (e.clientY - rect.top) / rect.height;
+      if (ratio < 0.28) {
+        row.classList.add("drop-before");
+      } else if (ratio > 0.72) {
+        row.classList.add("drop-after");
+      } else {
+        row.classList.add("drop-inside");
+      }
+    });
+
+    row.addEventListener("dragleave", (e) => {
+      if (!row.contains(e.relatedTarget)) {
+        row.classList.remove("drop-before", "drop-after", "drop-inside");
+      }
+    });
+
+    row.addEventListener("drop", (e) => {
+      e.preventDefault();
+      let sourceIds = draggingIds;
+      if (!sourceIds.length) {
+        const raw = e.dataTransfer.getData("text/plain");
+        try {
+          const parsed = JSON.parse(raw);
+          sourceIds = Array.isArray(parsed) ? parsed : [raw];
+        } catch (_) {
+          sourceIds = raw ? [raw] : [];
+        }
+      }
+      const rect = row.getBoundingClientRect();
+      const ratio = (e.clientY - rect.top) / rect.height;
+      const position = ratio < 0.28 ? "before" : ratio > 0.72 ? "after" : "inside";
+      clearDropIndicators();
+      els.tree.querySelectorAll(".node-row.dragging").forEach(r => r.classList.remove("dragging"));
+      draggingIds = [];
+      moveNodes(sourceIds, id, position);
+    });
+
+    const input = document.createElement("div");
+    input.className = "node-input";
+    input.setAttribute("contenteditable", "plaintext-only");
+    if (!input.isContentEditable && input.contentEditable !== "plaintext-only") input.contentEditable = "true";
+    input.spellcheck = false;
+    input.dataset.nodeId = id;
+    input.dataset.placeholder = "入力...";
+    input.textContent = node.text.endsWith("\n") ? node.text + "\n" : node.text;
+    input.addEventListener("paste", (e) => pasteText(e, id, input));
+
+    input.addEventListener("focus", () => {
+      selectionAnchorId = id;
+    });
+
+    input.addEventListener("input", () => {
+      const now = Date.now();
+      if (now - lastInputSnapshotTime > 700) {
+        pushHistory(state);
+        lastInputSnapshotTime = now;
+      }
+      node.text = readText(input);
+      saveState();
+      renderSidebar();
+      renderBreadcrumbs();
+    });
+
+    input.addEventListener("keydown", (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        redo();
+        return;
+      }
+
+      if (e.key === "Enter" && e.shiftKey) {
+        e.preventDefault();
+        document.execCommand("insertLineBreak");
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        pushHistory(state);
+        const newId = uid();
+        state.nodes[newId] = { id: newId, text: "", collapsed: false, children: [] };
+
+        if (node.children.length > 0 && !node.collapsed) {
+          node.children.unshift(newId);
+        } else {
+          const info = findParent(id);
+          if (info) info.parent.children.splice(info.index + 1, 0, newId);
+        }
+        saveState();
+        render();
+        focusNode(newId);
+      } else if (e.key === "Tab" && !e.shiftKey) {
+        e.preventDefault();
+        const targets = selectedIds.size > 1 && selectedIds.has(id) ? Array.from(selectedIds) : [id];
+        indentNodes(targets);
+      } else if (e.key === "Tab" && e.shiftKey) {
+        e.preventDefault();
+        const targets = selectedIds.size > 1 && selectedIds.has(id) ? Array.from(selectedIds) : [id];
+        outdentNodes(targets);
+      } else if (e.key === "Backspace") {
+        if (selectedIds.size > 1 && selectedIds.has(id)) {
+          e.preventDefault();
+          deleteSelectedNodes();
+          return;
+        }
+        if (readText(input) !== "") return;
+        e.preventDefault();
+        if (node.children.length > 0) {
+          showToast("子項目があるため削除しません");
+          return;
+        }
+        const visible = getVisibleNodeIds();
+        const pos = visible.indexOf(id);
+        const prevId = pos > 0 ? visible[pos - 1] : null;
+        const info = findParent(id);
+        if (!info) return;
+        if (info.parent.id === state.focusId && info.parent.children.length === 1 && node.children.length === 0) {
+          return;
+        }
+        pushHistory(state);
+        info.parent.children.splice(info.index, 1);
+        deleteSubtree(id);
+        selectedIds.delete(id);
+        updateSelectionUI();
+        saveState();
+        render();
+        if (prevId) focusNode(prevId, true);
+      } else if (e.key === "ArrowUp") {
+        const visible = getVisibleNodeIds();
+        const pos = visible.indexOf(id);
+        if (pos > 0) {
+          e.preventDefault();
+          focusNode(visible[pos - 1], true);
+        }
+      } else if (e.key === "ArrowDown") {
+        const visible = getVisibleNodeIds();
+        const pos = visible.indexOf(id);
+        if (pos !== -1 && pos < visible.length - 1) {
+          e.preventDefault();
+          focusNode(visible[pos + 1], true);
+        }
+      }
+    });
+
+    row.append(toggle, bullet, input);
+    wrapper.appendChild(row);
+
+    if (hasChildren && (!node.collapsed || query)) {
+      const childrenEl = document.createElement("div");
+      childrenEl.className = "children";
+      node.children.forEach(cid => {
+        const childEl = renderNode(cid);
+        if (childEl) childrenEl.appendChild(childEl);
+      });
+      if (childrenEl.childNodes.length > 0) {
+        wrapper.appendChild(childrenEl);
+      }
+    }
+
+    return wrapper;
+  }
+
+  function render() {
+    ensureFocusHasChild();
+    // サイドバーの開閉状態は本文と別に持つ（初回だけ現在の状態を引き継ぐ）
+    let added = false;
+    for (const n of Object.values(state.nodes)) {
+      if (n.sidebarCollapsed === undefined) {
+        n.sidebarCollapsed = !!n.collapsed;
+        added = true;
+      }
+    }
+    if (added) saveState();
+    pruneSelection();
+    state.nodes[state.rootId].text = "Home";
+    renderSidebar();
+    renderBreadcrumbs();
+    const focusObj = state.nodes[state.focusId];
+    // ルートでは本文にタイトルを表示しない
+    els.focusTitle.classList.toggle("hidden", state.focusId === state.rootId);
+    els.focusTitle.textContent = focusObj.text;
+
+    els.tree.innerHTML = "";
+    focusObj.children.forEach(cid => {
+      const el = renderNode(cid);
+      if (el) els.tree.appendChild(el);
+    });
+    updateHistoryButtons();
+    updateSelectionUI();
+  }
+
+  // マウスドラッグによる範囲選択（青い網掛け）
+  els.mainArea.addEventListener("mousedown", (e) => {
+    if (e.button !== 0) return;
+    if (e.target.closest(".bullet") || e.target.closest(".toggle") || e.target.closest(".node-input") || e.target.closest(".focus-title")) {
+      return;
+    }
+    // スクロールバーの操作は範囲選択にしない
+    if (e.clientX >= els.mainArea.getBoundingClientRect().left + els.mainArea.clientWidth) return;
+    marquee.pending = true;
+    marquee.active = false;
+    marquee.startX = e.clientX;
+    marquee.startY = e.clientY;
+    marquee.lastX = e.clientX;
+    marquee.lastY = e.clientY;
+    marquee.startScroll = els.mainArea.scrollTop;
+    marquee.additive = e.metaKey || e.ctrlKey;
+    marquee.baseSelection = new Set(selectedIds);
+  });
+
+  function moveMarquee() {
+    if (!marquee.pending && !marquee.active) return;
+    const dx = marquee.lastX - marquee.startX;
+    const dy = marquee.lastY - marquee.startY + els.mainArea.scrollTop - marquee.startScroll;
+    if (!marquee.active && Math.hypot(dx, dy) > 6) {
+      marquee.active = true;
+      document.body.classList.add("marquee-selecting");
+      window.getSelection()?.removeAllRanges();
+      startAutoScroll();
+    }
+    if (marquee.active) updateMarqueeSelection(marquee.lastX, marquee.lastY);
+  }
+
+  // 本文の上下端（またはその外）にポインタがある間スクロールする
+  let dragY = null;
+  let scrollFrame = null;
+
+  function autoScrollStep() {
+    const dragging = draggingIds.length > 0;
+    if (!dragging && !marquee.active) {
+      scrollFrame = null;
+      dragY = null;
+      return;
+    }
+    const y = dragging ? dragY : marquee.lastY;
+    if (y !== null) {
+      const rect = els.mainArea.getBoundingClientRect();
+      const zone = 60;
+      let speed = 0;
+      if (y < rect.top + zone) speed = -Math.min(20, (rect.top + zone - y) / 3);
+      else if (y > rect.bottom - zone) speed = Math.min(20, (y - rect.bottom + zone) / 3);
+      if (speed) els.mainArea.scrollTop += Math.sign(speed) * Math.ceil(Math.abs(speed));
+    }
+    scrollFrame = requestAnimationFrame(autoScrollStep);
+  }
+
+  function startAutoScroll() {
+    if (scrollFrame === null) scrollFrame = requestAnimationFrame(autoScrollStep);
+  }
+
+  document.addEventListener("dragover", (e) => {
+    if (!draggingIds.length) return;
+    dragY = e.clientY;
+    startAutoScroll();
+  });
+
+  document.addEventListener("mousemove", (e) => {
+    marquee.lastX = e.clientX;
+    marquee.lastY = e.clientY;
+    moveMarquee();
+  });
+
+  els.mainArea.addEventListener("scroll", moveMarquee);
+
+  document.addEventListener("mouseup", () => {
+    if (marquee.active) {
+      suppressNextClick = true;
+      setTimeout(() => { suppressNextClick = false; }, 0);
+    }
+    marquee.pending = false;
+    marquee.active = false;
+    marquee.baseSelection.clear();
+    document.body.classList.remove("marquee-selecting");
+    els.selectionBox.style.display = "none";
+  });
+
+  // 何もない場所（余白）をクリックしたら選択解除
+  els.mainArea.addEventListener("click", (e) => {
+    if (suppressNextClick) return;
+    if (selectedIds.size === 0) return;
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+    if (
+      e.target.closest(".node-row") ||
+      e.target.closest(".focus-title") ||
+      e.target.closest("button") ||
+      e.target.closest("input")
+    ) {
+      return;
+    }
+    clearSelection();
+  });
+
+  els.toggleSidebarBtn.addEventListener("click", () => {
+    els.sidebar.classList.toggle("collapsed");
+  });
+
+  els.homeBtn.addEventListener("click", () => {
+    state.focusId = state.rootId;
+    saveState();
+    render();
+  });
+
+  els.clearSelectionBtn.addEventListener("click", clearSelection);
+  els.undoBtn.addEventListener("click", undo);
+  els.redoBtn.addEventListener("click", redo);
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && selectedIds.size > 0) {
+      e.preventDefault();
+      clearSelection();
+      return;
+    }
+    if (e.key === "Backspace" && selectedIds.size > 0 && !e.target.closest(".node-input, .focus-title, input, textarea")) {
+      e.preventDefault();
+      deleteSelectedNodes();
+      return;
+    }
+    if (e.target.closest(".node-input, input, textarea")) return;
+    if (e.key === "Tab" && selectedIds.size > 0) {
+      e.preventDefault();
+      (e.shiftKey ? outdentNodes : indentNodes)(Array.from(selectedIds));
+      return;
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      if (e.shiftKey) redo();
+      else undo();
+    } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "y") {
+      e.preventDefault();
+      redo();
+    }
+  });
+
+  els.focusTitle.addEventListener("input", () => {
+    const now = Date.now();
+    if (now - lastInputSnapshotTime > 700) {
+      pushHistory(state);
+      lastInputSnapshotTime = now;
+    }
+    state.nodes[state.focusId].text = els.focusTitle.textContent;
+    saveState();
+    renderBreadcrumbs();
+    renderSidebar();
+  });
+
+  els.focusTitle.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") e.preventDefault();
+  });
+  els.focusTitle.addEventListener("paste", (e) => {
+    e.preventDefault();
+    document.execCommand("insertText", false, e.clipboardData.getData("text/plain").replace(/[\r\n]+/g, " "));
+  });
+
+  els.search.addEventListener("input", () => {
+    query = els.search.value.trim().toLowerCase();
+    render();
+  });
+
+  els.exportBtn.addEventListener("click", () => {
+    try {
+      const json = JSON.stringify(state, null, 2);
+      const blob = new Blob([json], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "outlyner-backup.json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast("JSONを書き出しました");
+    } catch (err) {
+      alert("Exportに失敗しました: " + (err && err.message ? err.message : err));
+    }
+  });
+
+  els.importBtn.addEventListener("click", () => {
+    els.importFile.value = "";
+    els.importFile.click();
+  });
+
+  els.importFile.addEventListener("change", (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const raw = String(reader.result || "").replace(/^\uFEFF/, "").trim();
+        if (raw.startsWith("<")) {
+          importOpml(raw);
+          return;
+        }
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.nodes && parsed.nodes[parsed.rootId]) {
+          pushHistory(state);
+          state = parsed;
+          if (!state.nodes[state.focusId]) state.focusId = state.rootId;
+          clearSelection();
+          saveState();
+          render();
+          showToast("JSONを読み込みました");
+        } else {
+          alert("形式が正しくありません。");
+        }
+      } catch (_) {
+        alert("読み込みに失敗しました。");
+      }
+    };
+    reader.onerror = () => {
+      alert("ファイルの読み込み中にエラーが発生しました。");
+    };
+    reader.readAsText(file);
+  });
+
+  els.opmlBtn = document.getElementById("opmlBtn");
+  els.opmlBtn.addEventListener("click", () => {
+    const url = URL.createObjectURL(new Blob([toOpml()], { type: "text/xml" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "outlyner.opml";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast("OPMLを書き出しました");
+  });
+  document.getElementById("opmlCopyBtn").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(toOpml());
+      showToast("OPMLをコピーしました");
+    } catch (_) {
+      alert("コピーできませんでした。OPML保存を使ってください。");
+    }
+  });
+
+  // サイドバーの幅調整
+  const WIDTH_KEY = "outlyner_sidebar_width";
+  const resizer = document.getElementById("sidebarResizer");
+
+  function setSidebarWidth(w) {
+    const max = Math.max(160, Math.min(600, window.innerWidth * 0.6));
+    els.sidebar.style.width = `${Math.min(max, Math.max(160, w))}px`;
+  }
+  function saveSidebarWidth() {
+    try { localStorage.setItem(WIDTH_KEY, parseInt(els.sidebar.style.width, 10)); } catch (_) {}
+  }
+
+  resizer.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    resizer.setPointerCapture(e.pointerId);
+    resizer.classList.add("active");
+  });
+  resizer.addEventListener("pointermove", (e) => {
+    if (!resizer.classList.contains("active")) return;
+    setSidebarWidth(e.clientX - els.sidebar.getBoundingClientRect().left);
+  });
+  resizer.addEventListener("lostpointercapture", () => {
+    resizer.classList.remove("active");
+    if (els.sidebar.style.width) saveSidebarWidth();
+  });
+  resizer.addEventListener("dblclick", () => {
+    els.sidebar.style.width = "";
+    try { localStorage.removeItem(WIDTH_KEY); } catch (_) {}
+  });
+  try {
+    const saved = Number(localStorage.getItem(WIDTH_KEY));
+    if (saved) setSidebarWidth(saved);
+  } catch (_) {}
+
+  window.outlyner = {
+    get state() { return state; },
+    toast: showToast,
+    // 他の端末の変更を画面へ反映（入力位置は保つ）
+    refresh() {
+      const a = document.activeElement;
+      const id = a?.dataset?.nodeId;
+      let pos = 0;
+      const sel = window.getSelection();
+      if (id && sel.rangeCount) {
+        const r = sel.getRangeAt(0).cloneRange();
+        r.setStart(a, 0);
+        pos = r.toString().length;
+      }
+      if (!state.nodes[state.focusId]) state.focusId = state.rootId;
+      undoStack = [];  // Undoで他の端末の変更を消さないため
+      redoStack = [];
+      if (a !== els.focusTitle || !id) render();
+      const el = id && els.tree.querySelector(`[data-node-id="${id}"]`);
+      if (!el) return;
+      placeCaret(el);
+      const t = el.firstChild;
+      if (t && t.nodeType === 3) sel.collapse(t, Math.min(pos, t.length));
+    }
+  };
+
+  render();
+})();
+</script>
+
+<div id="gate" style="display:none;position:fixed;inset:0;z-index:100;background:#fff;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;text-align:center;">
+  <strong>outlyner</strong>
+  <div id="gateMsg">読み込み中…</div>
+  <button id="loginBtn" style="padding:10px 18px;border:1px solid #3b82f6;border-radius:6px;background:#eff6ff;cursor:pointer;">Googleでログイン</button>
+</div>
+
+<script type="module">
+// ▼▼▼ Firebaseコンソールに表示された内容に置き換える ▼▼▼
+const firebaseConfig = {
+  apiKey: "AIzaSyAqYLZW37w9_W2KlXUSUdn9NJ6H_UMF9nc",
+  authDomain: "outlyner.firebaseapp.com",
+  projectId: "outlyner",
+  appId: "1:354698639493:web:9c5a77f587d2708cd691ec"
+};
+// ▲▲▲ ここまで ▲▲▲
+
+const $ = id => document.getElementById(id);
+if (firebaseConfig.apiKey !== "AIzaSyAqYLZW37w9_W2KlXUSUdn9NJ6H_UMF9nc") start();
+
+async function start() {
+  const gate = $("gate"), msg = $("gateMsg"), loginBtn = $("loginBtn"), logoutBtn = $("logoutBtn");
+  gate.style.display = "flex";
+  loginBtn.hidden = true;
+  const base = "https://www.gstatic.com/firebasejs/13.5.1/firebase-";
+  let appM, authM, db_;
+  try {
+    [appM, authM, db_] = await Promise.all(["app", "auth", "firestore"].map(n => import(base + n + ".js")));
+  } catch (_) {
+    msg.textContent = "読み込めませんでした。通信を確認して再読み込みしてください。";
+    return;
+  }
+  const app = appM.initializeApp(firebaseConfig);
+  const auth = authM.getAuth(app);
+  const db = db_.initializeFirestore(app, {
+    localCache: db_.persistentLocalCache({ tabManager: db_.persistentMultipleTabManager() })
+  });
+  const col = db_.collection(db, "outlines", "main", "nodes");
+  const o = window.outlyner;
+  const synced = new Map();   // クラウドと一致している内容
+  let ready = false, composing = false, queue = [], timer = null, stop = null;
+
+  const pick = n => ({ text: n.text, children: n.children, collapsed: !!n.collapsed, sidebarCollapsed: !!n.sidebarCollapsed });
+  const key = n => n && JSON.stringify(Object.values(pick(n)));
+  const failed = () => o.toast("クラウドに保存できませんでした");
+
+  // 変わった項目だけを書き込む
+  function flush() {
+    clearTimeout(timer);
+    if (!ready) return;
+    const nodes = o.state.nodes, ops = [];
+    for (const [id, n] of Object.entries(nodes)) {
+      if (key(n) !== synced.get(id)) { ops.push([id, pick(n)]); synced.set(id, key(n)); }
+    }
+    for (const id of [...synced.keys()]) {
+      if (!nodes[id]) { ops.push([id, null]); synced.delete(id); }
+    }
+    for (let i = 0; i < ops.length; i += 400) {
+      const batch = db_.writeBatch(db);
+      for (const [id, data] of ops.slice(i, i + 400)) {
+        const ref = db_.doc(col, id);
+        data ? batch.set(ref, data) : batch.delete(ref);
+      }
+      batch.commit().catch(failed);
+    }
+  }
+  window.outlynerSync = { changed() { clearTimeout(timer); timer = setTimeout(flush, 800); } };
+
+  function applyQueue() {
+    if (composing || !queue.length) return;   // 日本語変換中は待つ
+    const nodes = o.state.nodes;
+    let updated = false;
+    for (const c of queue.splice(0)) {
+      const id = c.doc.id;
+      const remote = c.type === "removed" ? null : { id, ...c.doc.data() };
+      const dirty = key(nodes[id]) !== synced.get(id);   // この端末で編集中
+      remote ? synced.set(id, key(remote)) : synced.delete(id);
+      if (dirty || key(nodes[id]) === (remote ? key(remote) : undefined)) continue;
+      remote ? nodes[id] = remote : delete nodes[id];
+      updated = true;
+    }
+    if (updated) o.refresh();
+  }
+
+  function onData(snap) {
+    if (!ready) {
+      if (snap.metadata.fromCache && snap.empty) return;   // サーバーの返事を待つ
+      if (!snap.empty) {
+        try { localStorage.setItem("outlyner_before_sync", JSON.stringify(o.state)); } catch (_) {}
+        const nodes = {};
+        snap.forEach(d => { nodes[d.id] = { id: d.id, ...d.data() }; synced.set(d.id, key(nodes[d.id])); });
+        if (!nodes.root) nodes.root = { id: "root", text: "Home", collapsed: false, children: [] };
+        o.state.nodes = nodes;
+        o.refresh();
+      }
+      ready = true;
+      gate.style.display = "none";
+      flush();   // クラウドが空なら、この端末の内容をアップロード
+      return;
+    }
+    queue.push(...snap.docChanges());
+    applyQueue();
+  }
+
+  document.addEventListener("compositionstart", () => composing = true);
+  document.addEventListener("compositionend", () => { composing = false; setTimeout(applyQueue); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
+
+  loginBtn.onclick = () => authM.signInWithPopup(auth, new authM.GoogleAuthProvider())
+    .catch(e => msg.textContent = "ログインできませんでした（" + e.code + "）");
+  logoutBtn.onclick = async () => { flush(); stop?.(); await authM.signOut(auth); location.reload(); };
+
+  authM.onAuthStateChanged(auth, user => {
+    loginBtn.hidden = !!user;
+    logoutBtn.classList.toggle("hidden", !user);
+    if (!user) { msg.textContent = "ログインすると同期します"; return; }
+    msg.textContent = "読み込み中…";
+    stop = db_.onSnapshot(col, { includeMetadataChanges: true }, onData, e => {
+      ready = false;
+      gate.style.display = "flex";
+      msg.textContent = e.code === "permission-denied"
+        ? user.email + " は許可されていません。ルールのメールアドレスを確認してください。"
+        : "同期エラー（" + e.code + "）";
+      loginBtn.hidden = false;
+    });
+  });
+}
+</script>
+
+</body></html>
