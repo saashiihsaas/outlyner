@@ -1642,6 +1642,14 @@
   dialog.querySelectorAll("[data-format]").forEach(b => b.onclick = () => { format = b.dataset.format; updatePreview(); });
   dialog.querySelectorAll('[name="scope"]').forEach(r => r.onchange = updatePreview);
   $id("closeBtn").onclick = () => dialog.close();
+  // 背景を押して離したら閉じる（中の文字を選択中に外へ出ても閉じない）
+  const outside = e => {
+    const r = dialog.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  let downOutside = false;
+  dialog.addEventListener("pointerdown", e => downOutside = e.target === dialog && outside(e));
+  dialog.addEventListener("click", e => { if (downOutside && e.target === dialog && outside(e)) dialog.close(); });
   $id("copyBtn").onclick = async () => {
     try {
       await navigator.clipboard.writeText(preview.value);
