@@ -3,17 +3,35 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>outlyner</title>
+<script>
+  try {
+    document.documentElement.dataset.theme = localStorage.getItem("outlyner_theme") ||
+      (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  } catch (_) {}
+</script>
 <style>
+  /*
+    配色: Flexoki https://stephango.com/flexoki
+    MIT License
+    Copyright (c) 2023 Steph Ango
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+  */
   :root {
-    --bg: #ffffff;
-    --fg: #2b2f36;
-    --muted: #8a94a6;
-    --line: #e5e8ee;
-    --sidebar-bg: #f8f9fb;
-    --accent: #3b82f6;
-    --accent-soft: #eff6ff;
-    --selected-bg: #e8f1ff;
-    --hover: #f1f4f8;
+    color-scheme: light;
+    --bg: #FFFCF0; --sidebar-bg: #F2F0E5; --fg: #100F0F; --muted: #6F6E69; --faint: #B7B5AC;
+    --line: #E6E4D9; --hover: #E6E4D9; --ring: #DAD8CE;
+    --accent: #205EA6; --accent-soft: #E1ECEB; --selected-bg: #E1ECEB;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #100F0F; --sidebar-bg: #1C1B1A; --fg: #CECDC3; --muted: #878580; --faint: #575653;
+    --line: #282726; --hover: #282726; --ring: #403E3C;
+    --accent: #4385BE; --accent-soft: #12253B; --selected-bg: #12253B;
   }
   * { box-sizing: border-box; }
   body {
@@ -76,7 +94,7 @@
     font-size: 12px;
     color: var(--accent);
     background: var(--accent-soft);
-    border: 1px solid #bfdbfe;
+    border: 1px solid var(--accent);
     border-radius: 999px;
     padding: 2px 8px;
     white-space: nowrap;
@@ -93,7 +111,7 @@
   .tools button {
     padding: 5px 9px;
     border: 1px solid var(--line);
-    background: #fff;
+    background: var(--bg);
     border-radius: 6px;
     font-size: 12px;
     cursor: pointer;
@@ -187,7 +205,7 @@
   }
   .tree-children {
     margin-left: 14px;
-    border-left: 1px solid #e2e6ed;
+    border-left: 1px solid var(--line);
     padding-left: 4px;
   }
 
@@ -231,7 +249,7 @@
     border-radius: 4px;
     position: relative;
   }
-  .node-row:hover { background: #fafbfc; }
+  .node-row:hover { background: var(--sidebar-bg); }
   .node-row.selected {
     background: var(--selected-bg);
     box-shadow: inset 2px 0 0 var(--accent);
@@ -293,11 +311,11 @@
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: #555e6d;
+    background: var(--muted);
     transition: transform 0.12s, background 0.12s;
   }
   .bullet.has-children::before {
-    box-shadow: 0 0 0 3px #e6ebf2;
+    box-shadow: 0 0 0 3px var(--ring);
   }
   .bullet:hover::before,
   .node-row.selected .bullet::before {
@@ -318,7 +336,7 @@
   }
   .node-input:empty::before {
     content: attr(data-placeholder);
-    color: #c2c8d4;
+    color: var(--faint);
   }
   .children {
     margin-left: 24px;
@@ -343,7 +361,7 @@
   .selection-box {
     position: fixed;
     border: 1px solid var(--accent);
-    background: rgba(59, 130, 246, 0.16);
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
     border-radius: 3px;
     pointer-events: none;
     z-index: 40;
@@ -353,8 +371,8 @@
     position: fixed;
     right: 16px;
     bottom: 16px;
-    background: #1f2937;
-    color: #fff;
+    background: var(--fg);
+    color: var(--bg);
     font-size: 12px;
     padding: 8px 12px;
     border-radius: 6px;
@@ -381,15 +399,17 @@
   #saveDialog { width: min(640px, 94vw); border: 1px solid var(--line); border-radius: 10px; padding: 14px; color: var(--fg); }
   #saveDialog::backdrop { background: rgba(0, 0, 0, 0.3); }
   .save-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 8px; font-size: 13px; }
-  .save-row button { padding: 5px 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; }
+  .save-row button { padding: 5px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); cursor: pointer; }
   .save-row button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
   #preview { width: 100%; height: 45vh; resize: none; font: 12px/1.6 monospace; border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+  input, textarea, dialog, .tools button, .save-row button, #toggleSidebarBtn, #loginBtn { background: var(--bg); color: var(--fg); }
+  .save-row button.on, #loginBtn { background: var(--accent-soft); color: var(--accent); }
 </style>
 </head>
 <body>
 
 <header>
-  <button id="toggleSidebarBtn" title="階層サイドバーの表示/非表示" style="padding:5px 9px;border:1px solid var(--line);background:#fff;border-radius:6px;font-size:12px;cursor:pointer;">階層</button>
+  <button id="toggleSidebarBtn" title="階層サイドバーの表示/非表示" style="padding:5px 9px;border:1px solid var(--line);border-radius:6px;font-size:12px;cursor:pointer;">階層</button>
   <nav class="breadcrumbs" id="breadcrumbs"><button class="current">Home</button></nav>
   <div class="tools">
     <span id="selectionBadge" class="selection-badge hidden">0件選択</span>
@@ -397,6 +417,7 @@
     <button id="undoBtn" title="元に戻す (Ctrl+Z)">Undo</button>
     <button id="redoBtn" title="やり直す (Ctrl+Y)" disabled="">Redo</button>
     <input type="search" id="search" placeholder="検索...">
+    <button id="themeBtn" title="ライト / ダーク切り替え">◐ 配色</button>
     <button id="exportBtn" title="形式を選んで保存・コピー">保存</button>
     <button id="logoutBtn" class="hidden">ログアウト</button>
     <button id="importBtn" title="JSON（全体を置換）/ OPML（現在の場所に追加）">読み込み</button>
@@ -432,6 +453,7 @@
         <kbd>Ctrl+Z</kbd> Undo /
         <kbd>Ctrl+Y</kbd> Redo /
         ● ドラッグで一括移動・クリックでズーム
+        <div>配色: <a href="https://stephango.com/flexoki" target="_blank" rel="noopener" style="color:inherit">Flexoki</a> © 2023 Steph Ango（MIT License）</div>
       </div>
     </div>
   </main>
@@ -439,9 +461,9 @@
 
 <dialog id="saveDialog">
   <div class="save-row">
-    <button data-format="json">JSON</button>
-    <button data-format="opml">OPML</button>
     <button data-format="md">Markdown</button>
+    <button data-format="opml">OPML</button>
+    <button data-format="json">JSON</button>
     <span style="flex:1"></span>
     <button id="copyBtn">コピー</button>
   </div>
@@ -1605,7 +1627,7 @@
     opml: { make: toOpml, ext: "opml", type: "text/xml" },
     md: { make: toMarkdown, ext: "md", type: "text/markdown" }
   };
-  let format = "json";
+  let format = "md";
   function updatePreview() {
     const all = dialog.querySelector('[name="scope"]:checked').value === "all";
     preview.value = formats[format].make(all ? state.rootId : state.focusId);
@@ -1681,6 +1703,13 @@
     reader.readAsText(file);
   });
 
+  document.getElementById("themeBtn").onclick = () => {
+    const root = document.documentElement;
+    const next = root.dataset.theme === "dark" ? "light" : "dark";
+    root.dataset.theme = next;
+    try { localStorage.setItem("outlyner_theme", next); } catch (_) {}
+  };
+
   // サイドバーの幅調整
   const WIDTH_KEY = "outlyner_sidebar_width";
   const resizer = document.getElementById("sidebarResizer");
@@ -1746,10 +1775,10 @@
 })();
 </script>
 
-<div id="gate" style="display:none;position:fixed;inset:0;z-index:100;background:#fff;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;text-align:center;">
+<div id="gate" style="display:none;position:fixed;inset:0;z-index:100;background:var(--bg);flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;text-align:center;">
   <strong>outlyner</strong>
   <div id="gateMsg">読み込み中…</div>
-  <button id="loginBtn" style="padding:10px 18px;border:1px solid #3b82f6;border-radius:6px;background:#eff6ff;cursor:pointer;">Googleでログイン</button>
+  <button id="loginBtn" style="padding:10px 18px;border:1px solid var(--accent);border-radius:6px;cursor:pointer;">Googleでログイン</button>
 </div>
 
 <script type="module">
