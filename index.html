@@ -378,6 +378,12 @@
     .tools input[type="search"] { width: 100px; }
     .sidebar-resizer { display: none; }
   }
+  #saveDialog { width: min(640px, 94vw); border: 1px solid var(--line); border-radius: 10px; padding: 14px; color: var(--fg); }
+  #saveDialog::backdrop { background: rgba(0, 0, 0, 0.3); }
+  .save-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 8px; font-size: 13px; }
+  .save-row button { padding: 5px 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; }
+  .save-row button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  #preview { width: 100%; height: 45vh; resize: none; font: 12px/1.6 monospace; border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
 </style>
 </head>
 <body>
@@ -391,9 +397,7 @@
     <button id="undoBtn" title="元に戻す (Ctrl+Z)">Undo</button>
     <button id="redoBtn" title="やり直す (Ctrl+Y)" disabled="">Redo</button>
     <input type="search" id="search" placeholder="検索...">
-    <button id="exportBtn" title="完全バックアップ">JSON保存</button>
-    <button id="opmlBtn" title="OPMLファイルとして保存">OPML保存</button>
-    <button id="opmlCopyBtn" title="WorkFlowyへの貼り付け用">OPMLコピー</button>
+    <button id="exportBtn" title="形式を選んで保存・コピー">保存</button>
     <button id="logoutBtn" class="hidden">ログアウト</button>
     <button id="importBtn" title="JSON（全体を置換）/ OPML（現在の場所に追加）">読み込み</button>
     <input type="file" id="importFile" accept=".json,.opml,.xml" class="hidden">
@@ -432,6 +436,25 @@
     </div>
   </main>
 </div>
+
+<dialog id="saveDialog">
+  <div class="save-row">
+    <button data-format="json">JSON</button>
+    <button data-format="opml">OPML</button>
+    <button data-format="md">Markdown</button>
+    <span style="flex:1"></span>
+    <button id="copyBtn">コピー</button>
+  </div>
+  <div class="save-row">
+    <label><input type="radio" name="scope" value="focus" checked> この階層のみ（<span id="scopeName"></span>）</label>
+    <label><input type="radio" name="scope" value="all"> 全体</label>
+  </div>
+  <textarea id="preview" readonly wrap="off" spellcheck="false"></textarea>
+  <div class="save-row" style="justify-content:flex-end">
+    <button id="closeBtn">閉じる</button>
+    <button id="downloadBtn">ファイルに保存</button>
+  </div>
+</dialog>
 
 <div id="selectionBox" class="selection-box"></div>
 <div id="toast" class="toast" aria-live="polite"></div>
@@ -709,7 +732,7 @@
     focusNode(first);
   }
 
-  function toOpml() {
+  function toOpml(startId = state.rootId) {
     const esc = v => v.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "")
       .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;").replace(/\n/g, "&#10;");
@@ -720,9 +743,10 @@
       if (!n.children.length) return open + " />\n";
       return open + ">\n" + n.children.map(c => walk(c, pad + "  ")).join("") + pad + "</outline>\n";
     };
-    const root = state.nodes[state.rootId];
+    const root = state.nodes[startId];
+    const top = startId === state.rootId ? root.children : [startId];
     return '<?xml version="1.0" encoding="UTF-8"?>\n<opml version="2.0">\n<head><title>' + esc(root.text) +
-      "</title></head>\n<body>\n" + root.children.map(c => walk(c, "  ")).join("") + "</body>\n</opml>\n";
+      "</title></head>\n<body>\n" + top.map(c => walk(c, "  ")).join("") + "</body>\n</opml>\n";
   }
 
   function importOpml(raw) {
@@ -1535,23 +1559,87 @@
     render();
   });
 
+  function subtreeIds(id, out = []) {
+    const n = state.nodes[id];
+    if (n) { out.push(id); n.children.forEach(c => subtreeIds(c, out)); }
+    return out;
+  }
+  function toJson(startId) {
+    if (startId === state.rootId) return JSON.stringify(state, null, 2);
+    const nodes = {};
+    subtreeIds(startId).forEach(id => nodes[id] = state.nodes[id]);
+    return JSON.stringify({ partial: true, rootId: startId, focusId: startId, nodes }, null, 2);
+  }
+  function toMarkdown(startId) {
+    const walk = (id, pad) => {
+      const n = state.nodes[id];
+      if (!n) return "";
+      return pad + "- " + n.text.replace(/\n/g, "\n" + pad + "  ") + "\n" +
+        n.children.map(c => walk(c, pad + "  ")).join("");
+    };
+    const top = startId === state.rootId ? state.nodes[startId].children : [startId];
+    return top.map(id => walk(id, "")).join("");
+  }
+  // 一部だけのJSONは、置き換えずに今の場所へ追加する
+  function importPartial(data) {
+    const items = [];
+    const walk = (id, depth) => {
+      const n = data.nodes[id];
+      if (!n) return;
+      items.push({ depth, text: n.text });
+      n.children.forEach(c => walk(c, depth + 1));
+    };
+    walk(data.rootId, 0);
+    pushHistory(state);
+    const parent = state.nodes[state.focusId];
+    insertItems(items, parent, parent.children.length);
+    saveState();
+    render();
+    showToast(`${items.length}件を追加しました`);
+  }
+
+  const $id = id => document.getElementById(id);
+  const dialog = $id("saveDialog"), preview = $id("preview");
+  const formats = {
+    json: { make: toJson, ext: "json", type: "application/json" },
+    opml: { make: toOpml, ext: "opml", type: "text/xml" },
+    md: { make: toMarkdown, ext: "md", type: "text/markdown" }
+  };
+  let format = "json";
+  function updatePreview() {
+    const all = dialog.querySelector('[name="scope"]:checked').value === "all";
+    preview.value = formats[format].make(all ? state.rootId : state.focusId);
+    dialog.querySelectorAll("[data-format]").forEach(b => b.classList.toggle("on", b.dataset.format === format));
+    $id("copyBtn").textContent = "コピー";
+  }
   els.exportBtn.addEventListener("click", () => {
-    try {
-      const json = JSON.stringify(state, null, 2);
-      const blob = new Blob([json], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "outlyner-backup.json";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast("JSONを書き出しました");
-    } catch (err) {
-      alert("Exportに失敗しました: " + (err && err.message ? err.message : err));
-    }
+    $id("scopeName").textContent = state.nodes[state.focusId].text || "(無題)";
+    updatePreview();
+    dialog.showModal();
   });
+  dialog.querySelectorAll("[data-format]").forEach(b => b.onclick = () => { format = b.dataset.format; updatePreview(); });
+  dialog.querySelectorAll('[name="scope"]').forEach(r => r.onchange = updatePreview);
+  $id("closeBtn").onclick = () => dialog.close();
+  $id("copyBtn").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(preview.value);
+      $id("copyBtn").textContent = "コピーしました";
+    } catch (_) {
+      preview.select();
+      $id("copyBtn").textContent = "Ctrl+Cでコピー";
+    }
+  };
+  $id("downloadBtn").onclick = () => {
+    const f = formats[format];
+    const url = URL.createObjectURL(new Blob([preview.value], { type: f.type }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "outlyner." + f.ext;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
 
   els.importBtn.addEventListener("click", () => {
     els.importFile.value = "";
@@ -1570,7 +1658,9 @@
           return;
         }
         const parsed = JSON.parse(raw);
-        if (parsed && parsed.nodes && parsed.nodes[parsed.rootId]) {
+        if (parsed && parsed.partial && parsed.nodes?.[parsed.rootId]) {
+          importPartial(parsed);
+        } else if (parsed && parsed.nodes && parsed.nodes[parsed.rootId]) {
           pushHistory(state);
           state = parsed;
           if (!state.nodes[state.focusId]) state.focusId = state.rootId;
@@ -1589,27 +1679,6 @@
       alert("ファイルの読み込み中にエラーが発生しました。");
     };
     reader.readAsText(file);
-  });
-
-  els.opmlBtn = document.getElementById("opmlBtn");
-  els.opmlBtn.addEventListener("click", () => {
-    const url = URL.createObjectURL(new Blob([toOpml()], { type: "text/xml" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "outlyner.opml";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    showToast("OPMLを書き出しました");
-  });
-  document.getElementById("opmlCopyBtn").addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(toOpml());
-      showToast("OPMLをコピーしました");
-    } catch (_) {
-      alert("コピーできませんでした。OPML保存を使ってください。");
-    }
   });
 
   // サイドバーの幅調整
